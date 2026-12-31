@@ -52,6 +52,8 @@ Three ordinary kills produce exactly 100 EXP, which is the first upgrade cost. T
 | Speed 300 to 420 px/s | The opening speed matches Phase 1. Upgrades are a small edge, not a new moveset. |
 | Upgrade cost starts at 100 and grows by ×1.4 | One raccoon, or bamboo + squid + spirit, buys the first upgrade. Later purchases take more than one kill. |
 | Bamboo: 40 HP, 90 px/s, radius 52, notice 260, 8 damage | Common and weak. The nearest bamboo is 362 px from spawn, so notice 260 does not aggro at the start. |
+| Overworld night: notice ×1.4, speed ×0.9, 120 s cycle | Night uses the existing radii instead of new stats. Bamboo notice becomes 364 px; speed drops slightly so the extra sight is the threat. |
+| Grove grass: cover, 30% chance of a 12 HP drop | Cover clamps notice to 1.2× attack radius, so hiding in a tuft drops a bamboo's sight from 260 px to ~62 px. |
 | Squid: 80 HP, 140 px/s, radius 78, 16 damage | The normal melee fight, about three times the bamboo. |
 | Spirit: 36 HP, 210 px/s, notice 460, 12 damage | Fragile and fast, with the longest sight line. The nearest spirit is 773 px away, so it still does not see the spawn. |
 | Raccoon: 220 HP, 70 px/s, radius 120, 28 damage, 120 EXP | Slow, heavy, and worth a full upgrade by itself. Knockback speed is only 90 px/s, so it barely slides. |

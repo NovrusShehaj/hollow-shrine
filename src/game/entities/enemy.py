@@ -49,6 +49,10 @@ class Enemy(Entity):
         self.attacking = False
         self.pending_hit = False
         self._knocking = False
+        # Area hooks (grove cover, overworld night) scale these each frame.
+        self.notice_scale = 1.0
+        self.speed_scale = 1.0
+        self.player_hidden = False
         self.attack_cooldown = Cooldown(stats.attack_cooldown_ms)
         self.hurt = Cooldown(catalog.iframe_ms)
         self.knockback = Cooldown(catalog.knockback_ms)
@@ -102,7 +106,7 @@ class Enemy(Entity):
                 self.action = Action.MOVE
                 return
             self._knocking = False
-            self.speed = self.stats.speed_px_s
+            self.speed = self.stats.speed_px_s * self.speed_scale
         if self.attacking:
             self.direction.update(0, 0)
             self.action = Action.ATTACK
@@ -111,6 +115,7 @@ class Enemy(Entity):
             return
         offset = pygame.Vector2(self.player.hitbox.center) - pygame.Vector2(self.hitbox.center)
         distance = offset.length()
+        notice = self._notice_radius()
         if distance <= self.stats.attack_radius and self.attack_cooldown.ready:
             self.attacking = True
             self.pending_hit = True
@@ -118,10 +123,18 @@ class Enemy(Entity):
             self.direction.update(0, 0)
             self.action = Action.ATTACK
             return
-        if 0 < distance <= self.stats.notice_radius:
+        if 0 < distance <= notice:
             self.direction = offset.normalize()
             self.action = Action.MOVE
             self.facing = Facing.LEFT if self.direction.x < 0 else Facing.RIGHT
+            if not self._knocking:
+                self.speed = self.stats.speed_px_s * self.speed_scale
             return
         self.direction.update(0, 0)
         self.action = Action.IDLE
+
+    def _notice_radius(self) -> float:
+        notice = self.stats.notice_radius * self.notice_scale
+        if self.player_hidden:
+            notice = min(notice, self.stats.attack_radius * 1.2)
+        return notice

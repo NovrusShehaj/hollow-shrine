@@ -7,6 +7,12 @@ cols = 57
 rows = 50
 ground = "ground.png"
 
+# Night reuses each enemy's notice_radius and speed_px_s instead of new stats.
+[day_night]
+period_s = 120
+night_notice = 1.4
+night_speed = 0.9
+
 [spawns]
 # The player's starting tile, and the landing spots for each transition back here.
 start = { tile = [33, 21] }

@@ -15,6 +15,13 @@ the code carried at the end of each development phase.
 
 ## [Unreleased]
 
+### Added
+
+- **Area hooks.** The grove's grass hides the player from notice radii and can
+  drop a pickup when cut. The overworld cycles day and night (notice and speed
+  multipliers on existing enemy stats). The shrine's inner hall is gated until
+  three seals are lit.
+
 ## [1.0.0] - 2026-12-22
 
 The first public release: packaged builds for Windows, macOS and Linux.

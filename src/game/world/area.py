@@ -13,12 +13,30 @@ from game.paths import BASE_DIR
 
 MAPS_DIR = BASE_DIR / "assets" / "maps"
 
-_AREA_KEYS = {"id", "name", "cols", "rows", "ground", "spawns", "transitions", "doors", "npcs"}
+_AREA_KEYS = {
+    "id",
+    "name",
+    "cols",
+    "rows",
+    "ground",
+    "spawns",
+    "transitions",
+    "doors",
+    "npcs",
+    "grass",
+    "day_night",
+    "seals",
+    "gate",
+}
 _SPAWN_KEYS = {"tile"}
 _TRANSITION_KEYS = {"rect", "to", "spawn"}
 _DOOR_KEYS = {"rect", "to", "spawn", "requires"}
 _NPC_KEYS = {"rect", "name", "dialogue"}
 _RECT_KEYS = {"x", "y", "w", "h"}
+_GRASS_KEYS = {"cover", "drop_chance", "drop_amount"}
+_DAY_NIGHT_KEYS = {"period_s", "night_notice", "night_speed"}
+_SEAL_KEYS = {"rect", "flag"}
+_GATE_KEYS = {"row"}
 
 # Layers every area must have. The others are optional (see the ADR).
 REQUIRED_LAYERS = ("floor_blocks", "objects")
@@ -72,6 +90,39 @@ class Npc:
 
 
 @dataclass(frozen=True)
+class GrassHook:
+    """Grove grass: hide from notice radii, and sometimes drop a pickup when cut."""
+
+    cover: bool
+    drop_chance: float
+    drop_amount: int
+
+
+@dataclass(frozen=True)
+class DayNight:
+    """Overworld time-of-day multipliers applied to existing enemy stats."""
+
+    period_s: float
+    night_notice: float
+    night_speed: float
+
+
+@dataclass(frozen=True)
+class Seal:
+    """An interactable tile that sets a quest flag when the player uses it."""
+
+    rect: TileRect
+    flag: str
+
+
+@dataclass(frozen=True)
+class Gate:
+    """A full-width blocking row that lifts once every seal flag is set."""
+
+    row: int
+
+
+@dataclass(frozen=True)
 class Area:
     """One loaded area."""
 
@@ -85,6 +136,10 @@ class Area:
     transitions: tuple[Transition, ...]
     doors: tuple[Door, ...]
     npcs: tuple[Npc, ...]
+    grass: GrassHook | None
+    day_night: DayNight | None
+    seals: tuple[Seal, ...]
+    gate: Gate | None
 
     @property
     def layer_paths(self) -> dict[str, Path]:
@@ -157,6 +212,15 @@ def load_area(area_id: str, maps_dir: Path | None = None) -> Area:
         _load_npc(item, f"npcs[{index}]", cols, rows, path)
         for index, item in enumerate(table.get("npcs", []))
     )
+    grass = _load_grass(table.get("grass"), path)
+    day_night = _load_day_night(table.get("day_night"), path)
+    seals = tuple(
+        _load_seal(item, f"seals[{index}]", cols, rows, path)
+        for index, item in enumerate(table.get("seals", []))
+    )
+    gate = _load_gate(table.get("gate"), rows, path)
+    if gate is not None and not seals:
+        raise AreaError(f"{path}: a gate requires at least one [[seals]] entry")
 
     return Area(
         id=area_id,
@@ -169,6 +233,10 @@ def load_area(area_id: str, maps_dir: Path | None = None) -> Area:
         transitions=transitions,
         doors=doors,
         npcs=npcs,
+        grass=grass,
+        day_night=day_night,
+        seals=seals,
+        gate=gate,
     )
 
 
@@ -200,6 +268,56 @@ def _load_door(item: object, label: str, cols: int, rows: int, path: Path, root:
         spawn=_as_spawn_name(table.get("spawn"), f"{label}.spawn", path, to, root),
         requires=tuple(requires),
     )
+
+
+def _load_grass(value: object, path: Path) -> GrassHook | None:
+    if value is None:
+        return None
+    table = _as_table(value, "grass", path)
+    _check_keys(table, _GRASS_KEYS, path)
+    chance = _as_float(table.get("drop_chance"), "grass.drop_chance", path)
+    amount = _as_int(table.get("drop_amount"), "grass.drop_amount", path)
+    if not 0 <= chance <= 1:
+        raise AreaError(f"{path}: grass.drop_chance must be between 0 and 1")
+    if amount <= 0:
+        raise AreaError(f"{path}: grass.drop_amount must be positive")
+    cover = table.get("cover")
+    if not isinstance(cover, bool):
+        raise AreaError(f"{path}: grass.cover must be a boolean")
+    return GrassHook(cover=cover, drop_chance=chance, drop_amount=amount)
+
+
+def _load_day_night(value: object, path: Path) -> DayNight | None:
+    if value is None:
+        return None
+    table = _as_table(value, "day_night", path)
+    _check_keys(table, _DAY_NIGHT_KEYS, path)
+    period = _as_float(table.get("period_s"), "day_night.period_s", path)
+    notice = _as_float(table.get("night_notice"), "day_night.night_notice", path)
+    speed = _as_float(table.get("night_speed"), "day_night.night_speed", path)
+    if period <= 0 or notice <= 0 or speed <= 0:
+        raise AreaError(f"{path}: day_night period and multipliers must be positive")
+    return DayNight(period_s=period, night_notice=notice, night_speed=speed)
+
+
+def _load_seal(item: object, label: str, cols: int, rows: int, path: Path) -> Seal:
+    table = _as_table(item, label, path)
+    _check_keys(table, _SEAL_KEYS, path)
+    return Seal(
+        rect=_load_rect(table.get("rect"), f"{label}.rect", cols, rows, path),
+        flag=_as_str(table.get("flag"), f"{label}.flag", path),
+    )
+
+
+def _load_gate(value: object, rows: int, path: Path) -> Gate | None:
+    if value is None:
+        return None
+    table = _as_table(value, "gate", path)
+    _check_keys(table, _GATE_KEYS, path)
+    row = _as_int(table.get("row"), "gate.row", path)
+    if not 0 <= row < rows:
+        raise AreaError(f"{path}: gate.row lies outside the {rows}-row map")
+    return Gate(row=row)
 
 
 def _load_npc(item: object, label: str, cols: int, rows: int, path: Path) -> Npc:
@@ -288,3 +406,9 @@ def _as_str(value: object, label: str, path: Path) -> str:
     if not isinstance(value, str) or not value:
         raise AreaError(f"{path}: {label} must be a non-empty string")
     return value
+
+
+def _as_float(value: object, label: str, path: Path) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise AreaError(f"{path}: {label} must be a number")
+    return float(value)

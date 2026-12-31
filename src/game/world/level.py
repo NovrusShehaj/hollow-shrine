@@ -22,7 +22,7 @@ from game.fx.magic import Flame
 from game.fx.particles import LEAF_EFFECTS, AnimationPlayer
 from game.input import Input
 from game.ui import theme
-from game.world.area import Area, Npc
+from game.world.area import Area, Npc, Seal
 from game.world.camera import YSortCameraGroup
 from game.world.grid import ObstacleGrid
 from game.world.spawns import find_spawn
@@ -81,6 +81,8 @@ class Level:
         self.hit_stop = 0
         self.reduce_flashing = False
         self.allow_shake = True
+        self.play_time_s = 0.0
+        self._gate_tiles: list[Tile] = []
         assets.preload_level(data.weapons)
         self.particles = AnimationPlayer(assets, self.visible)
         self.tilemap = TileMap(area, TILESIZE)
@@ -150,6 +152,7 @@ class Level:
                 self.data.enemies,
                 self.player,
             )
+        self._sync_gate()
 
     def _pick(self, options: Sequence[_T]) -> _T:
         """One random pick. A seeded level uses its own generator."""
@@ -185,6 +188,47 @@ class Level:
             if npc.rect.contains(col, row):
                 return npc
         return None
+
+    def seal_here(self) -> Seal | None:
+        """The shrine seal the player is standing on, if any."""
+        col, row = self._player_tile()
+        for seal in self.area.seals:
+            if seal.rect.contains(col, row):
+                return seal
+        return None
+
+    def seals_complete(self) -> bool:
+        """True when every seal flag in this area is set."""
+        if not self.area.seals:
+            return True
+        return all(self.flags.get(seal.flag, False) for seal in self.area.seals)
+
+    def refresh_gate(self) -> None:
+        """Rebuild or drop the shrine gate after a seal is lit."""
+        self._sync_gate(open_effect=True)
+
+    @property
+    def night_strength(self) -> float:
+        """0 at noon, 1 at midnight, with a short dusk and dawn ramp."""
+        cycle = self.area.day_night
+        if cycle is None:
+            return 0.0
+        period = cycle.period_s
+        t = self.play_time_s % period
+        half = period / 2
+        fade = min(8.0, half / 4)
+        if t < half - fade:
+            return 0.0
+        if t < half:
+            return (t - (half - fade)) / fade
+        if t < period - fade:
+            return 1.0
+        return max(0.0, (period - t) / fade)
+
+    @property
+    def is_night(self) -> bool:
+        """True while night multipliers should apply."""
+        return self.night_strength > 0.5
 
     def _check_transitions(self) -> None:
         """Fire the transition or open door under the player, at most once per frame."""
@@ -240,6 +284,7 @@ class Level:
     def update(self, dt: float) -> None:
         """Advance sprites, then resolve weapon hits and enemy attacks."""
         self._apply_feel()
+        self._apply_area_hooks()
         self.visible.follow(self.player, dt)
         self.visible.update(dt)
         self._resolve_attacks()
@@ -391,3 +436,70 @@ class Level:
         center = tile.rect.center if tile.rect is not None else tile.hitbox.center
         tile.kill()
         self.particles.spawn(self._pick(LEAF_EFFECTS), center, flip=self._roll() < 0.5)
+        hook = self.area.grass
+        if hook is not None and self._roll() < hook.drop_chance:
+            Pickup(
+                "health",
+                hook.drop_amount,
+                center,
+                [self.visible, self.pickups],
+                self.assets,
+            )
+
+    def _apply_area_hooks(self) -> None:
+        notice = 1.0
+        speed = 1.0
+        cycle = self.area.day_night
+        if cycle is not None and self.is_night:
+            notice = cycle.night_notice
+            speed = cycle.night_speed
+        hidden = self._player_in_cover()
+        for sprite in self.enemies:
+            if isinstance(sprite, Enemy):
+                sprite.notice_scale = notice
+                sprite.speed_scale = speed
+                sprite.player_hidden = hidden
+
+    def _player_in_cover(self) -> bool:
+        hook = self.area.grass
+        if hook is None or not hook.cover:
+            return False
+        hitbox = self.player.hitbox
+        for sprite in self.attackables:
+            if getattr(sprite, "sprite_type", "") != "grass":
+                continue
+            other = getattr(sprite, "hitbox", None)
+            if other is not None and other.colliderect(hitbox):
+                return True
+        return False
+
+    def _sync_gate(self, *, open_effect: bool = False) -> None:
+        spec = self.area.gate
+        if spec is None:
+            return
+        inside = self._player_tile()[1] < spec.row
+        block = not self.seals_complete() and not inside
+        if block and not self._gate_tiles:
+            self._place_gate(spec.row)
+            return
+        if block or not self._gate_tiles:
+            return
+        for tile in self._gate_tiles:
+            if open_effect:
+                self.particles.spawn("smoke", tile.hitbox.center)
+            tile.kill()
+        self._gate_tiles.clear()
+
+    def _place_gate(self, row: int) -> None:
+        rules = self.data.objects
+        for col in range(1, self.area.cols - 1):
+            surface = pygame.Surface((TILESIZE, TILESIZE), pygame.SRCALPHA)
+            surface.fill((28, 36, 64, 210))
+            tile = Tile(
+                (col * TILESIZE, row * TILESIZE),
+                [self.visible, self.obstacles],
+                "gate",
+                surface,
+                hitbox=rules.default,
+            )
+            self._gate_tiles.append(tile)

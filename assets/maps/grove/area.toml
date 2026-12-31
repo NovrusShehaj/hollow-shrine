@@ -1,11 +1,17 @@
 # A quiet grove west of the Reach. The Keeper lives here.
 # See docs/adr/0001-map-format.md.
+# Grass cover hides the player from notice radii; cutting tufts can drop a pickup.
 
 id = "grove"
 name = "The Keeper's Grove"
 cols = 11
 rows = 9
 ground = "ground.png"
+
+[grass]
+cover = true
+drop_chance = 0.3
+drop_amount = 12
 
 [spawns]
 entry = { tile = [9, 4] }

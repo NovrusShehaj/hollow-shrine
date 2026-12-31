@@ -99,7 +99,7 @@ to the west, will tell you more. The full premise is in [`docs/design.md`](docs/
 | Feature | Details |
 |---|---|
 | **A complete quest** | Defeat the two Elders, open the shrine, beat the Warden, see the ending. |
-| **Three areas** | The Verdant Reach (overworld), the Keeper's Grove and the Hollow Shrine, joined by transitions with a fade. |
+| **Three areas** | The Verdant Reach (overworld, day/night), the Keeper's Grove (grass cover) and the Hollow Shrine (seal lock), joined by transitions with a fade. |
 | **Combat** | Five weapons, two spells, three monster types and three unique bosses (two Elders and the Warden) with a boss bar. |
 | **Progression** | Monsters grant EXP. Spend it on five stats in the upgrade menu. |
 | **Pickups** | Monsters drop health and energy orbs, with drop tables per monster. |
@@ -295,9 +295,9 @@ recorded in [`docs/adr/0001-map-format.md`](docs/adr/0001-map-format.md).
 
 | Area | Size (tiles) | Contents |
 |---|---|---|
-| `overworld` | 57 × 50 | The Verdant Reach. 33 monsters, the two Elders, the grove entrance and the shrine door. |
-| `grove` | 11 × 9 | The Keeper's Grove. The Keeper lives here. |
-| `shrine` | 15 × 13 | The Hollow Shrine. Two guards and the Warden. |
+| `overworld` | 57 × 50 | The Verdant Reach. 33 monsters, the two Elders, the grove entrance, the shrine door, and a day/night cycle. |
+| `grove` | 11 × 9 | The Keeper's Grove. The Keeper lives here. Grass cover hides the player; a bamboo patrols the south-east. |
+| `shrine` | 15 × 13 | The Hollow Shrine. Three seals gate the inner hall; the Warden waits beyond. |
 
 The overworld's `map_floor.csv` and `map_details.csv` are authoring source for its
 ground image and are not loaded at runtime.

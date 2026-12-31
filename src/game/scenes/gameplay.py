@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pygame
 
 from game.config import START_AREA, START_SPAWN
-from game.dialogue import load_dialogue
+from game.dialogue import Page, load_dialogue
 from game.entities.vitals import Vitals
 from game.input import Action
 from game.save import AUTOSAVE_SECONDS, Progress
@@ -47,6 +47,7 @@ class GameplayScene(Scene):
         self._vitals: Vitals | None = None
         self._weapon_index = 0
         self._spell_index = 0
+        self._night_overlay: pygame.Surface | None = None
         self.level = self._new_level()
 
     def restart(self) -> None:
@@ -146,20 +147,34 @@ class GameplayScene(Scene):
         if self.app.input.just_pressed(Action.DEBUG) and self.app.debug_enabled:
             self.level.toggle_debug()
         if self.app.input.just_pressed(Action.INTERACT):
-            self._talk()
+            self._interact()
         if self.app.input.just_pressed(Action.ATTACK) and not self.app.settings.seen_controls_hint:
             self._dismiss_hint()
 
-    def _talk(self) -> None:
-        """Open a conversation with the NPC the player is standing near."""
+    def _interact(self) -> None:
+        """Talk to an NPC, or light a shrine seal, when the player is in range."""
         npc = self.level.npc_here()
-        if npc is None:
+        if npc is not None:
+            dialogue = load_dialogue(npc.dialogue)
+            page = dialogue.page_for(self.flags)
+            if page.sets:
+                self.flags[page.sets] = True
+            self.app.scenes.push(DialogueScene(self.app, npc.name, page))
+            self.save_now()
             return
-        dialogue = load_dialogue(npc.dialogue)
-        page = dialogue.page_for(self.flags)
-        if page.sets:
-            self.flags[page.sets] = True
-        self.app.scenes.push(DialogueScene(self.app, npc.name, page))
+        seal = self.level.seal_here()
+        if seal is None:
+            return
+        if self.flags.get(seal.flag):
+            page = Page(text="The seal already holds the light.")
+        else:
+            self.flags[seal.flag] = True
+            if self.level.seals_complete():
+                page = Page(text="The inner hall unseals.")
+            else:
+                page = Page(text="The stone takes a little of the valley's light.")
+        self.level.refresh_gate()
+        self.app.scenes.push(DialogueScene(self.app, "Seal", page))
         self.save_now()
 
     def update(self, dt: float) -> None:
@@ -169,6 +184,7 @@ class GameplayScene(Scene):
         step = 0.0 if self.level.hit_stop > 0 else dt
         if self.level.hit_stop > 0:
             self.level.hit_stop -= 1
+        self.level.play_time_s = self.play_time_s
         self.level.update(step)
         if step > 0 and self.level.player.health > 0:
             self.autosave_tick(dt)
@@ -180,6 +196,16 @@ class GameplayScene(Scene):
     def draw(self, surface: pygame.Surface) -> None:
         """Draw the world, the HUD, then the debug markers when they are on."""
         self.level.draw(surface)
+        strength = self.level.night_strength
+        if strength > 0:
+            overlay = self._night_overlay
+            size = surface.get_size()
+            if overlay is None or overlay.get_size() != size:
+                overlay = pygame.Surface(size)
+                overlay.fill((28, 40, 78))
+                self._night_overlay = overlay
+            overlay.set_alpha(int(120 * strength))
+            surface.blit(overlay, (0, 0))
         self.hud.draw(surface, self.level.player, self.level.living_uniques())
         if not self.app.settings.seen_controls_hint:
             self._draw_hint(surface)
@@ -219,6 +245,7 @@ class GameplayScene(Scene):
             self.flags,
             self.app.rng,
         )
+        level.play_time_s = self.play_time_s
         # The player's resources, upgrades and equipment belong to the session,
         # not the area, so they carry across every area change.
         if self._vitals is not None:

@@ -56,7 +56,9 @@ def test_shrine_and_grove_load_with_different_sizes():
     assert (shrine.cols, shrine.rows) == (15, 13)
     assert (grove.cols, grove.rows) == (11, 9)
     assert [n.name for n in grove.npcs] == ["Keeper"]
+    assert grove.grass is not None and grove.grass.cover
     assert [(t.to, t.spawn) for t in shrine.transitions] == [("overworld", "from_shrine")]
+    assert shrine.gate is not None and len(shrine.seals) == 3
 
 
 def test_retired_floor_and_details_layers_are_not_loaded():

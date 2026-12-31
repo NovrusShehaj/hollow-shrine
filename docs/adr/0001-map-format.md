@@ -24,7 +24,7 @@ under `assets/maps/<area-id>/` holding:
 
 | File | Required | Purpose |
 |---|---|---|
-| `area.toml` | yes | Size, display name, ground image, spawn points, transitions, doors and NPCs |
+| `area.toml` | yes | Size, display name, ground image, spawn points, transitions, doors, NPCs, and optional hooks (`grass`, `day_night`, `seals`, `gate`) |
 | `map_floorblocks.csv` | yes | Solid cells |
 | `map_objects.csv` | yes | Object cells (ID selects the image and hitbox rule) |
 | `map_grass.csv` | no | Cuttable grass |

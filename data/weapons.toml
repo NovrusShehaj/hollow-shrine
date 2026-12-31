@@ -1,5 +1,6 @@
 # Weapon order is the cycle order. cooldown_ms is added to the player's attack_ms.
-# graphic is relative to assets/graphics. Directional sprites live beside it.
+# graphic is the HUD icon (weapons/*/full.png), relative to assets/graphics.
+# Directional sprites live beside it.
 
 [sword]
 cooldown_ms = 100

@@ -9,6 +9,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from game.dialogue import DIALOGUE_DIR
 from game.paths import BASE_DIR
 
 MAPS_DIR = BASE_DIR / "assets" / "maps"
@@ -206,10 +207,13 @@ def _load_npc(item: object, label: str, cols: int, rows: int, path: Path) -> Npc
     table = _as_table(item, label, path)
     _check_keys(table, _NPC_KEYS, path)
     rect = _load_rect(table.get("rect"), f"{label}.rect", cols, rows, path)
+    dialogue = _as_str(table.get("dialogue"), f"{label}.dialogue", path)
+    if not (DIALOGUE_DIR / f"{dialogue}.toml").is_file():
+        raise AreaError(f"{path}: {label}.dialogue names missing file {dialogue!r}")
     return Npc(
         rect=rect,
         name=_as_str(table.get("name"), f"{label}.name", path),
-        dialogue=_as_str(table.get("dialogue"), f"{label}.dialogue", path),
+        dialogue=dialogue,
     )
 
 

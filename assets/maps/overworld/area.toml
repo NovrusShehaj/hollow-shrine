@@ -19,6 +19,13 @@ rect = { x = 0, y = 30, w = 1, h = 3 }
 to = "grove"
 spawn = "entry"
 
+# A forager camps just north of the starting clearing. Talk with F.
+# The rect stays off the start spawn so 1.0 saves do not open dialogue on load.
+[[npcs]]
+rect = { x = 34, y = 18, w = 3, h = 2 }
+name = "Forager"
+dialogue = "forager"
+
 # The shrine door, north of the first Elder. It opens once both Elders are defeated.
 [[doors]]
 rect = { x = 26, y = 3, w = 3, h = 1 }

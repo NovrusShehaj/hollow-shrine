@@ -1,0 +1,18 @@
+# The Forager, camped a few steps north of where the Wanderer wakes.
+#
+# A short chain: meet them, they send you to the southern Elder, then they
+# point to the northern one. The second page requires the flag the first sets.
+
+[[pages]]
+text = "The southern Elder is quiet now. The northern one still waits by the statue, north of the crossing. That is the last of them I know."
+requires = ["elder_south", "met_forager"]
+sets = "forager_pointed_north"
+
+[[pages]]
+text = "I will not walk south while that mask prowls the far corner of the valley. Quiet it, and I will tell you where its pair waits."
+requires = ["met_forager"]
+sets = "forager_asked_south"
+
+[[pages]]
+text = "A forager, not a fighter. I used to leave rice at the shrine. The Elders turned, and I ran. Talk to me again if you mean to walk the Reach."
+sets = "met_forager"

@@ -48,6 +48,9 @@ def test_overworld_loads_with_its_door_and_grove_transition():
         ("shrine", "entrance", ("elder_north", "elder_south"))
     ]
     assert [(t.to, t.spawn) for t in area.transitions] == [("grove", "entry")]
+    assert [(n.name, n.dialogue) for n in area.npcs] == [("Forager", "forager")]
+    assert area.npcs[0].rect.contains(35, 18)
+    assert not area.npcs[0].rect.contains(33, 21), "must not cover the start spawn"
 
 
 def test_shrine_and_grove_load_with_different_sizes():
@@ -80,6 +83,21 @@ def test_layer_must_match_the_area_size(tmp_path):
     (folder / "map_grass.csv").write_text("-1,-1,-1\n-1,-1,-1\n", encoding="utf-8")
     with pytest.raises(DataError, match="2 columns by 2 rows"):
         TileMap(area, TILESIZE)
+
+
+def test_npc_with_a_missing_dialogue_file_is_rejected(tmp_path):
+    _write_area(
+        tmp_path,
+        VALID
+        + """
+[[npcs]]
+rect = { x = 0, y = 0, w = 1, h = 1 }
+name = "Ghost"
+dialogue = "nobody"
+""",
+    )
+    with pytest.raises(AreaError, match="missing file 'nobody'"):
+        load_area("test", tmp_path)
 
 
 def test_unknown_key_is_rejected(tmp_path):

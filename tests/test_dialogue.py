@@ -1,4 +1,4 @@
-"""Dialogue: loading, page selection by quest flags, and talking to the Keeper."""
+"""Dialogue: loading, page selection by quest flags, and talking to NPCs."""
 
 import pygame
 from tests.test_progress import _choose, _new_app
@@ -21,6 +21,40 @@ text = "Fallback."
 def _write(tmp_path, body: str):
     (tmp_path / "keeper.toml").write_text(body, encoding="utf-8")
     return tmp_path
+
+
+def test_forager_dialogue_loads_with_pages_in_priority_order():
+    dialogue = load_dialogue("forager")
+    assert dialogue.name == "forager"
+    assert len(dialogue.pages) >= 3
+    assert dialogue.pages[-1].requires == ()
+    assert dialogue.pages[-1].sets == "met_forager"
+    assert "met_forager" in dialogue.pages[1].requires
+    assert dialogue.pages[1].requires == ("met_forager",)
+    assert dialogue.pages[0].requires == ("elder_south", "met_forager")
+    assert dialogue.pages[0].sets == "forager_pointed_north"
+
+
+def test_forager_pages_follow_the_flags_the_earlier_pages_set():
+    dialogue = load_dialogue("forager")
+    first = dialogue.page_for({})
+    assert first.sets == "met_forager"
+    second = dialogue.page_for({first.sets: True})
+    assert second.requires == (first.sets,)
+    assert "south" in second.text and "pair waits" in second.text
+    third = dialogue.page_for({first.sets: True, "elder_south": True})
+    assert "northern" in third.text
+    assert third.sets == "forager_pointed_north"
+
+
+def test_every_forager_page_is_reachable_for_some_flag_combination():
+    dialogue = load_dialogue("forager")
+    flags = ["met_forager", "forager_asked_south", "forager_pointed_north", "elder_south"]
+    seen = set()
+    for mask in range(1 << len(flags)):
+        state = {flag: bool(mask >> index & 1) for index, flag in enumerate(flags)}
+        seen.add(dialogue.page_for(state).text)
+    assert seen == {page.text for page in dialogue.pages}
 
 
 def test_keeper_dialogue_loads_with_pages_in_priority_order():
@@ -246,3 +280,35 @@ def test_quest_flags_survive_a_reload(display, fake_keys, fake_clock, tmp_path, 
     scene2 = app2.scenes.top
     assert isinstance(scene2, GameplayScene)
     assert scene2.flags == {"met_keeper": True}
+
+
+def test_talking_to_the_forager_advances_the_chain(game, fake_keys):
+    scene = game.scenes.top
+    assert isinstance(scene, GameplayScene)
+    assert scene.level.npc_here() is None, "the start spawn must stay clear of the Forager"
+    _stand(scene, 35, 18)
+    npc = scene.level.npc_here()
+    assert npc is not None and npc.name == "Forager"
+
+    def talk() -> str:
+        fake_keys.press(pygame.K_f)
+        game.step()
+        fake_keys.release(pygame.K_f)
+        game.step()
+        box = game.scenes.top
+        assert isinstance(box, DialogueScene)
+        text = box.page.text
+        for _ in range(2):
+            fake_keys.press(pygame.K_RETURN)
+            game.step()
+            fake_keys.release(pygame.K_RETURN)
+            game.step()
+        return text
+
+    assert talk().startswith("A forager, not a fighter")
+    assert scene.flags["met_forager"] is True
+    assert talk().startswith("I will not walk south")
+    assert scene.flags["forager_asked_south"] is True
+    scene.flags["elder_south"] = True
+    assert "northern one" in talk()
+    assert scene.flags["forager_pointed_north"] is True

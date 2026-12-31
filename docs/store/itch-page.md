@@ -49,7 +49,7 @@ clean-machine test and add it to the system requirements.
 >   with its own health bar.
 > - Spend the experience you earn on health, energy, attack, magic and speed.
 > - Three areas to explore: the Verdant Reach, the Keeper's Grove and the Hollow Shrine.
-> - Talk to the Keeper, whose advice changes as the quest moves on.
+> - Talk to the Keeper and the Forager, whose advice changes as the quest moves on.
 > - Autosave and Continue, remappable keys and gamepad buttons, adjustable volume, and
 >   options to turn off screen shake and flashing.
 >

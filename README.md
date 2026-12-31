@@ -89,8 +89,9 @@ image and video here is rendered from the real game by
 
 A lone wanderer returns to the Verdant Reach, a forest valley whose shrine has gone
 silent. Two masked guardians, the Raccoon Elders, have turned feral and sealed the
-shrine's inner door. Defeat both Elders to open it. The Keeper, who lives in the grove
-to the west, will tell you more. The full premise is in [`docs/design.md`](docs/design.md).
+shrine's inner door. Defeat both Elders to open it. A forager camps just north of
+where you wake; the Keeper, who lives in the grove to the west, will tell you more.
+The full premise is in [`docs/design.md`](docs/design.md).
 
 ---
 
@@ -103,7 +104,7 @@ to the west, will tell you more. The full premise is in [`docs/design.md`](docs/
 | **Combat** | Five weapons, two spells, three monster types and three unique bosses (two Elders and the Warden) with a boss bar. |
 | **Progression** | Monsters grant EXP. Spend it on five stats in the upgrade menu. |
 | **Pickups** | Monsters drop health and energy orbs, with drop tables per monster. |
-| **Dialogue** | Talk to the Keeper with `F`. What they say changes as the quest advances. |
+| **Dialogue** | Talk to the Keeper and the Forager with `F`. What they say changes as the quest advances. |
 | **Saving** | Autosaves at intervals, on area changes, after upgrades and after boss fights. Continue from the title screen. |
 | **Settings** | Volumes, fullscreen, window scale, key bindings and two toggles, saved between sessions. |
 | **Input** | Keyboard and gamepad, with action-based bindings you can remap. |
@@ -295,7 +296,7 @@ recorded in [`docs/adr/0001-map-format.md`](docs/adr/0001-map-format.md).
 
 | Area | Size (tiles) | Contents |
 |---|---|---|
-| `overworld` | 57 × 50 | The Verdant Reach. 33 monsters, the two Elders, the grove entrance and the shrine door. |
+| `overworld` | 57 × 50 | The Verdant Reach. 33 monsters, the two Elders, the Forager, the grove entrance and the shrine door. |
 | `grove` | 11 × 9 | The Keeper's Grove. The Keeper lives here. |
 | `shrine` | 15 × 13 | The Hollow Shrine. Two guards and the Warden. |
 

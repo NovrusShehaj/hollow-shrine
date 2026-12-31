@@ -100,7 +100,7 @@ to the west, will tell you more. The full premise is in [`docs/design.md`](docs/
 |---|---|
 | **A complete quest** | Defeat the two Elders, open the shrine, beat the Warden, see the ending. |
 | **Three areas** | The Verdant Reach (overworld), the Keeper's Grove and the Hollow Shrine, joined by transitions with a fade. |
-| **Combat** | Five weapons, two spells, three monster types and three unique bosses (two Elders and the Warden) with a boss bar. |
+| **Combat** | Five weapons, two spells, three monster types and three unique bosses (two Elders and the Warden) with a boss bar. Each boss has its own attack pattern. |
 | **Progression** | Monsters grant EXP. Spend it on five stats in the upgrade menu. |
 | **Pickups** | Monsters drop health and energy orbs, with drop tables per monster. |
 | **Dialogue** | Talk to the Keeper with `F`. What they say changes as the quest advances. |

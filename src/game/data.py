@@ -4,6 +4,7 @@ import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path, PurePosixPath
 
 from game.input import Action, parse_key
@@ -48,8 +49,10 @@ _ENEMY_KEYS = {
     "title",
     "sprite",
     "drop",
+    "pattern",
+    "summon",
 }
-_ENEMY_OPTIONAL = {"unique", "title", "sprite", "drop"}
+_ENEMY_OPTIONAL = {"unique", "title", "sprite", "drop", "pattern", "summon"}
 _DROP_KINDS = {"health", "energy"}
 _DROP_KEYS = {"chance", "amount"}
 _ENEMY_REQUIRED = _ENEMY_KEYS - _ENEMY_OPTIONAL
@@ -152,6 +155,18 @@ class ObjectRules:
         return self.by_id.get(tile_id, self.default)
 
 
+class AttackPattern(Enum):
+    """How a monster attacks. Regular enemies melee; bosses each use a unique pattern."""
+
+    MELEE = "melee"
+    PROJECTILE = "projectile"
+    CHARGE = "charge"
+    PHASE = "phase"
+
+
+_PATTERN_BY_NAME = {item.value: item for item in AttackPattern}
+
+
 @dataclass(frozen=True)
 class DropChance:
     """The chance (0 to 1) that a monster drops a pickup, and how much it restores."""
@@ -186,6 +201,10 @@ class EnemyStats:
     sprite: str = ""
     # Pickup drops, at most one of which happens when the monster dies.
     drops: tuple[DropChance, ...] = ()
+    # Combat pattern. Regular monsters melee; each boss uses a different one.
+    pattern: AttackPattern = AttackPattern.MELEE
+    # Archetype spawned during a phase, if any. Must name a non-unique enemy.
+    summon: str = ""
 
     @property
     def art_folder(self) -> str:
@@ -349,6 +368,8 @@ def _load_enemies(table: dict[str, object]) -> EnemyCatalog:
             title=_optional_str(entry, "title", label),
             sprite=_optional_str(entry, "sprite", label),
             drops=_load_drops(entry.get("drop"), label),
+            pattern=_load_pattern(entry, label),
+            summon=_optional_str(entry, "summon", label),
         )
         if stats.tile_id in by_id:
             raise DataError(f"{label} reuses spawn id {stats.tile_id}")
@@ -358,6 +379,15 @@ def _load_enemies(table: dict[str, object]) -> EnemyCatalog:
         by_id[stats.tile_id] = stats
     if not by_name:
         raise DataError("data/enemies.toml does not define any enemies")
+    for stats in by_name.values():
+        if not stats.summon:
+            continue
+        label = f"data/enemies.toml [{stats.name}]"
+        target = by_name.get(stats.summon)
+        if target is None:
+            raise DataError(f"{label} summon names unknown enemy {stats.summon!r}")
+        if target.unique:
+            raise DataError(f"{label} cannot summon unique enemy {stats.summon!r}")
     return EnemyCatalog(
         iframe_ms=_as_int(table["iframe_ms"], "data/enemies.toml iframe_ms"),
         knockback_ms=_as_int(table["knockback_ms"], "data/enemies.toml knockback_ms"),
@@ -627,3 +657,14 @@ def _optional_str(table: Mapping[str, object], key: str, label: str) -> str:
     if key not in table:
         return ""
     return _as_str(table[key], f"{label} {key}")
+
+
+def _load_pattern(entry: Mapping[str, object], label: str) -> AttackPattern:
+    if "pattern" not in entry:
+        return AttackPattern.MELEE
+    name = _as_str(entry["pattern"], f"{label} pattern")
+    pattern = _PATTERN_BY_NAME.get(name)
+    if pattern is None:
+        allowed = ", ".join(sorted(_PATTERN_BY_NAME))
+        raise DataError(f"{label} pattern must be one of: {allowed}")
+    return pattern

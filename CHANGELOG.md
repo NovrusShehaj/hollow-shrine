@@ -15,6 +15,12 @@ the code carried at the end of each development phase.
 
 ## [Unreleased]
 
+### Added
+
+- **Boss patterns.** The Elder of the North fires a dodgeable projectile, the Elder
+  of the South telegraphs a charge, and the Warden (once wounded) phases away and
+  summons a spirit. Regular monsters still melee. Stats are unchanged.
+
 ## [1.0.0] - 2026-12-22
 
 The first public release: packaged builds for Windows, macOS and Linux.

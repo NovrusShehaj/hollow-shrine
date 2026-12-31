@@ -3,7 +3,7 @@ import shutil
 import pygame
 import pytest
 
-from game.data import DATA_DIR, DataError, load_game_data
+from game.data import DATA_DIR, AttackPattern, DataError, load_game_data
 from game.entities.tile import hitbox_from_rect
 from game.paths import BASE_DIR
 
@@ -33,6 +33,10 @@ def test_real_data_loads_and_preserves_weapon_order():
     assert data.enemies.by_id[391].name == "spirit"
     assert data.enemies.by_id[392].name == "raccoon"
     assert data.enemies.by_id[393].name == "squid"
+    assert data.enemies.by_name["elder_north"].pattern is AttackPattern.PROJECTILE
+    assert data.enemies.by_name["elder_south"].pattern is AttackPattern.CHARGE
+    assert data.enemies.by_name["warden"].pattern is AttackPattern.PHASE
+    assert data.enemies.by_name["warden"].summon == "spirit"
     assert tuple(data.magic) == ("flame", "heal")
     assert list(data.weapons) == ["sword", "lance", "axe", "rapier", "sai"]
     assert data.weapons["lance"].cooldown_ms == 400
@@ -43,6 +47,28 @@ def test_real_data_loads_and_preserves_weapon_order():
     assert data.objects.for_id(0).inflate_y == -10
     assert data.objects.for_id(8) == data.objects.default
     assert (BASE_DIR / "pyproject.toml").is_file()
+
+
+def test_unknown_enemy_pattern_is_rejected(tmp_path):
+    copy_data(tmp_path)
+    path = tmp_path / "enemies.toml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('pattern = "projectile"', 'pattern = "laser"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(DataError, match="pattern must be one of"):
+        load_game_data(tmp_path)
+
+
+def test_summoning_a_unique_enemy_is_rejected(tmp_path):
+    copy_data(tmp_path)
+    path = tmp_path / "enemies.toml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace('summon = "spirit"', 'summon = "warden"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(DataError, match="cannot summon unique"):
+        load_game_data(tmp_path)
 
 
 def test_unknown_player_key_is_rejected(tmp_path):

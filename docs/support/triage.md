@@ -16,6 +16,8 @@ How incoming issues are handled after release (`P6-08`). Labels are defined in
 | Resolution | `duplicate`, `invalid`, `wontfix` | Closed without a change |
 
 New issues from the templates arrive with `bug` or `enhancement` plus `needs-triage`.
+A security report belongs in a private advisory ([SECURITY.md](../../SECURITY.md)),
+not a public issue.
 
 ## Triage steps (aim for within three days of a report)
 

@@ -135,6 +135,10 @@ rather than the GitHub UI. [docs/support/triage.md](docs/support/triage.md) expl
 type, status, priority, platform and area labels and how `priority: P0` bugs become
 hotfixes.
 
+## Reporting a vulnerability
+
+Do not open a public issue for a security problem. See [SECURITY.md](SECURITY.md).
+
 ## Reporting a bug
 
 Use the bug report template. The player guide is

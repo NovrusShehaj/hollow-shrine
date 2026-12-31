@@ -1,0 +1,40 @@
+# Weekly version updates for the ecosystems this repo actually uses (issue #15).
+#
+# Manifests checked on 2026-12-31:
+#   pip              pyproject.toml (pygame-ce, platformdirs, and the
+#                    [dev]/[release]/[web] extras)
+#   github-actions   .github/workflows/*.yml
+#   pre-commit       .pre-commit-config.yaml
+#
+# There is no Cargo.toml, package.json or Dockerfile. The Python container
+# tag in release.yml is not a Dependabot docker manifest. Groups keep each
+# ecosystem to one PR a week.
+
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      pre-commit:
+        patterns:
+          - "*"

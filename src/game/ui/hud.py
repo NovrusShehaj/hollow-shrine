@@ -45,6 +45,7 @@ class Hud:
         self._box(
             surface,
             weapon_box,
+            # weapons/<name>/full.png, from data/weapons.toml `graphic`.
             self.assets.image(player.weapons[player.weapon].graphic),
             weapon_lit,
         )

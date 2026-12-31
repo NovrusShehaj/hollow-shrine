@@ -296,7 +296,7 @@ recorded in [`docs/adr/0001-map-format.md`](docs/adr/0001-map-format.md).
 | Area | Size (tiles) | Contents |
 |---|---|---|
 | `overworld` | 57 × 50 | The Verdant Reach. 33 monsters, the two Elders, the grove entrance and the shrine door. |
-| `grove` | 11 × 9 | The Keeper's Grove. The Keeper lives here. |
+| `grove` | 11 × 9 | The Keeper's Grove. The Keeper lives here. Leaves drift through the clearing. |
 | `shrine` | 15 × 13 | The Hollow Shrine. Two guards and the Warden. |
 
 The overworld's `map_floor.csv` and `map_details.csv` are authoring source for its

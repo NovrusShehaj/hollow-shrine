@@ -1,5 +1,8 @@
 """Moving between areas: transitions, the locked shrine door and the fade."""
 
+import pygame
+
+from game.fx.particles import FallingLeaf
 from game.scenes.fade import FadeTransition
 from game.scenes.gameplay import GameplayScene
 
@@ -96,6 +99,31 @@ def test_flags_survive_an_area_change(game):
     _settle(game)
     assert scene.flags == {"elder_north": True}
     assert scene.level.flags is scene.flags
+
+
+def test_grove_drifts_falling_leaves(game):
+    scene = _gameplay(game)
+    scene.travel_to("grove", "entry")
+    _settle(game, frames=80)
+    leaves = [sprite for sprite in game.level.visible if isinstance(sprite, FallingLeaf)]
+    assert leaves, "leaf1–leaf6 should drift in the grove"
+
+
+def test_overworld_does_not_drift_grove_leaves(game):
+    _settle(game, frames=40)
+    assert not any(isinstance(sprite, FallingLeaf) for sprite in game.level.visible)
+
+
+def test_falling_leaf_drifts_then_dies(display):
+    group = pygame.sprite.Group()
+    frame = pygame.Surface((8, 8))
+    leaf = FallingLeaf((10.0, 10.0), (frame, frame, frame), group, (20.0, 40.0))
+    leaf.update(0.1)
+    assert leaf.pos.x == 12.0
+    assert leaf.pos.y == 14.0
+    assert leaf.alive()
+    leaf.update(10.0)
+    assert not leaf.alive()
 
 
 def test_fade_runs_its_midpoint_once_and_then_pops(game):

@@ -34,6 +34,7 @@ _FACING_VECTORS = {
     "down": pygame.Vector2(0, 1),
     "up": pygame.Vector2(0, -1),
 }
+_GROVE_LEAF_S = 0.4
 
 _T = TypeVar("_T")
 
@@ -81,6 +82,7 @@ class Level:
         self.hit_stop = 0
         self.reduce_flashing = False
         self.allow_shake = True
+        self._ambient_leaf_s = _GROVE_LEAF_S
         assets.preload_level(data.weapons)
         self.particles = AnimationPlayer(assets, self.visible)
         self.tilemap = TileMap(area, TILESIZE)
@@ -240,6 +242,7 @@ class Level:
     def update(self, dt: float) -> None:
         """Advance sprites, then resolve weapon hits and enemy attacks."""
         self._apply_feel()
+        self._drift_leaves(dt)
         self.visible.follow(self.player, dt)
         self.visible.update(dt)
         self._resolve_attacks()
@@ -391,3 +394,22 @@ class Level:
         center = tile.rect.center if tile.rect is not None else tile.hitbox.center
         tile.kill()
         self.particles.spawn(self._pick(LEAF_EFFECTS), center, flip=self._roll() < 0.5)
+
+    def _drift_leaves(self, dt: float) -> None:
+        """Falling leaf1–leaf6 in the grove, using the same folders as grass cuts."""
+        if self.area.id != "grove":
+            return
+        self._ambient_leaf_s += dt
+        if self._ambient_leaf_s < _GROVE_LEAF_S:
+            return
+        self._ambient_leaf_s -= _GROVE_LEAF_S
+        width = self.area.cols * TILESIZE
+        height = self.area.rows * TILESIZE
+        pos = (self._roll() * width, self._roll() * (height * 0.6))
+        drift = 28.0 if self._roll() < 0.5 else -28.0
+        self.particles.spawn_falling(
+            self._pick(LEAF_EFFECTS),
+            pos,
+            (drift, 40.0),
+            flip=drift < 0,
+        )

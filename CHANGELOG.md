@@ -15,6 +15,12 @@ the code carried at the end of each development phase.
 
 ## [Unreleased]
 
+### Added
+
+- **Grove drift.** Falling leaves in the Keeper's Grove, using the leaf1–leaf6
+  particle families that already play when grass is cut. Weapon `full.png`
+  icons stay as the HUD boxes.
+
 ## [1.0.0] - 2026-12-22
 
 The first public release: packaged builds for Windows, macOS and Linux.

@@ -12,6 +12,7 @@ import pytest
 
 from game.assets import AssetError, AssetManager
 from game.data import DATA_DIR, PLAYER_ANIMATION_FOLDERS, load_game_data
+from game.fx.particles import LEAF_EFFECTS, PARTICLE_FAMILIES
 from game.paths import BASE_DIR
 from game.world.area import load_area
 from game.world.tilemap import TileMap
@@ -167,3 +168,25 @@ def test_unused_enemy_archetypes_are_documented():
     }
     unused = {enemy.name for enemy in DATA.enemies.by_name.values() if enemy.tile_id not in placed}
     assert unused <= {"raccoon"}, f"unreferenced enemy data: {sorted(unused)}"
+
+
+def test_every_particle_family_is_catalogued():
+    """A folder under particles/ must be loaded by AnimationPlayer, or deleted.
+
+    Issue #16 grepped for the literal names ``leaf1``–``leaf6`` and missed the
+    f-string that built them. The catalogue is now the explicit tuple.
+    """
+    shipped = sorted(path.name for path in (GRAPHICS / "particles").iterdir() if path.is_dir())
+    assert shipped == sorted(PARTICLE_FAMILIES)
+    leaf_folders = [name for name in shipped if name.startswith("leaf") and name != "leaf_attack"]
+    assert tuple(leaf_folders) == LEAF_EFFECTS
+
+
+def test_every_weapon_full_png_is_the_hud_graphic():
+    """Each weapons/*/full.png is the HUD icon named in data/weapons.toml."""
+    icons = sorted(
+        path.relative_to(GRAPHICS).as_posix() for path in (GRAPHICS / "weapons").glob("*/full.png")
+    )
+    referenced = sorted(stats.graphic for stats in DATA.weapons.values())
+    assert icons == referenced
+    assert icons, "expected at least one weapon icon"

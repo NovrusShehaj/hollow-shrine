@@ -10,7 +10,7 @@ import pygame
 from game.assets import AssetManager
 from game.audio import AudioManager
 from game.config import HEAVY_HIT, HIT_STOP_FRAMES, TILESIZE
-from game.data import DataError, GameData
+from game.data import DataError, EnemyStats, GameData
 from game.debug import debug
 from game.entities.enemy import Enemy
 from game.entities.pickup import SOUNDS as PICKUP_SOUNDS
@@ -20,6 +20,7 @@ from game.entities.tile import Tile
 from game.entities.weapon import Weapon
 from game.fx.magic import Flame
 from game.fx.particles import LEAF_EFFECTS, AnimationPlayer
+from game.fx.projectile import Projectile
 from game.input import Input
 from game.ui import theme
 from game.world.area import Area, Npc
@@ -75,6 +76,7 @@ class Level:
         self.attacks: pygame.sprite.Group = pygame.sprite.Group()
         self.enemies: pygame.sprite.Group = pygame.sprite.Group()
         self.pickups: pygame.sprite.Group = pygame.sprite.Group()
+        self.projectiles: pygame.sprite.Group = pygame.sprite.Group()
         self.current_attack: Weapon | None = None
         self.debug_visible = False
         self.player_dead = False
@@ -141,15 +143,7 @@ class Level:
             # A unique enemy the player has already defeated does not come back.
             if stats.unique and self.flags.get(stats.unique, False):
                 continue
-            Enemy(
-                marker.pixel,
-                [self.visible, self.attackables, self.enemies],
-                self.obstacles,
-                self.assets,
-                stats,
-                self.data.enemies,
-                self.player,
-            )
+            self._spawn_enemy(stats, marker.pixel)
 
     def _pick(self, options: Sequence[_T]) -> _T:
         """One random pick. A seeded level uses its own generator."""
@@ -244,6 +238,7 @@ class Level:
         self.visible.update(dt)
         self._resolve_attacks()
         self._resolve_enemy_attacks()
+        self._resolve_projectiles()
         self._collect_pickups()
         self._check_transitions()
         if self.player.health > 0:
@@ -320,20 +315,137 @@ class Level:
                 elif getattr(target, "sprite_type", "") == "grass":
                     self._cut_grass(target)
 
+    def _spawn_enemy(
+        self,
+        stats: EnemyStats,
+        pixel: tuple[int, int],
+        *,
+        summoned: bool = False,
+    ) -> Enemy:
+        """Place one monster. Summoned copies skip the unique-defeat flag."""
+        enemy = Enemy(
+            pixel,
+            [self.visible, self.attackables, self.enemies],
+            self.obstacles,
+            self.assets,
+            stats,
+            self.data.enemies,
+            self.player,
+        )
+        enemy.summoned = summoned
+        return enemy
+
     def _resolve_enemy_attacks(self) -> None:
         if self.player.health <= 0:
             return
         for enemy in list(self.enemies):
+            if not isinstance(enemy, Enemy):
+                continue
+            direction = enemy.consume_projectile()
+            if direction is not None:
+                self._fire_projectile(enemy, direction)
+            if enemy.consume_phase():
+                self._phase_enemy(enemy)
+            if (
+                enemy.dashing
+                and enemy.pending_charge_hit
+                and enemy.hitbox.colliderect(self.player.hitbox)
+            ):
+                enemy.consume_charge_hit()
+                self._hit_player(enemy)
             if not enemy.consume_attack():
                 continue
             offset = pygame.Vector2(self.player.hitbox.center) - pygame.Vector2(enemy.hitbox.center)
             if offset.length() > enemy.stats.attack_radius:
                 continue
-            if self.player.take_damage(enemy.stats.damage):
-                self.particles.spawn(enemy.stats.attack_type, self.player.hitbox.center)
-                self.audio.play(enemy.stats.attack_sound)
+            self._hit_player(enemy)
+
+    def _fire_projectile(self, enemy: Enemy, direction: pygame.Vector2) -> None:
+        frames = self.particles.frames[enemy.stats.attack_type]
+        Projectile(
+            enemy.hitbox.center,
+            direction,
+            frames,
+            enemy.stats.damage,
+            [self.visible, self.projectiles],
+            self.obstacles,
+        )
+        self.audio.play(enemy.stats.attack_sound)
+
+    def _phase_enemy(self, enemy: Enemy) -> None:
+        """Brief invulnerability, a hop away from the player, and at most one add."""
+        enemy.invincible = True
+        enemy.hurt.start(850)
+        self.particles.spawn("nova", enemy.hitbox.center)
+        dest = self._phase_destination(enemy)
+        enemy.pos.update(dest)
+        enemy.hitbox.center = (round(dest.x), round(dest.y))
+        if enemy.rect is not None:
+            enemy.rect.center = enemy.hitbox.center
+        self.particles.spawn(enemy.stats.attack_type, enemy.hitbox.center)
+        self.audio.play(enemy.stats.attack_sound)
+        self._try_summon(enemy)
+
+    def _phase_destination(self, enemy: Enemy) -> pygame.Vector2:
+        player = pygame.Vector2(self.player.hitbox.center)
+        origin = pygame.Vector2(enemy.hitbox.center)
+        away = origin - player
+        if away.length_squared() == 0:
+            away.update(0, -1)
+        else:
+            away = away.normalize()
+        map_w, map_h = self.visible.ground.get_size()
+        for angle in (0, 45, -45, 90, -90, 135, -135, 180):
+            rotated = away.rotate(angle) * 176
+            dest = player + rotated
+            dest.x = max(48, min(dest.x, map_w - 48))
+            dest.y = max(48, min(dest.y, map_h - 48))
+            probe = enemy.hitbox.copy()
+            probe.center = (round(dest.x), round(dest.y))
+            if not self._blocked(probe):
+                return dest
+        return pygame.Vector2(enemy.hitbox.center)
+
+    def _blocked(self, hitbox: pygame.Rect) -> bool:
+        for sprite in self.obstacles.near(hitbox):
+            other = getattr(sprite, "hitbox", None)
+            if other is not None and other.colliderect(hitbox):
+                return True
+        return False
+
+    def _try_summon(self, boss: Enemy) -> None:
+        kind = boss.stats.summon
+        if not kind:
+            return
+        existing = sum(
+            1 for sprite in self.enemies if isinstance(sprite, Enemy) and sprite.summoned
+        )
+        if existing >= 2:
+            return
+        stats = self.data.enemies.by_name[kind]
+        pixel = (round(boss.pos.x) + 40, round(boss.pos.y) - 24)
+        self._spawn_enemy(stats, pixel, summoned=True)
+
+    def _hit_player(self, enemy: Enemy) -> None:
+        if self.player.take_damage(enemy.stats.damage):
+            self.particles.spawn(enemy.stats.attack_type, self.player.hitbox.center)
+            self.audio.play(enemy.stats.attack_sound)
+            self.audio.play("hit")
+            self._feel(enemy.stats.damage)
+
+    def _resolve_projectiles(self) -> None:
+        if self.player.health <= 0:
+            return
+        for shot in list(self.projectiles):
+            if not isinstance(shot, Projectile):
+                continue
+            if not shot.hitbox.colliderect(self.player.hitbox):
+                continue
+            if self.player.take_damage(shot.damage):
+                self.particles.spawn("claw", self.player.hitbox.center)
                 self.audio.play("hit")
-                self._feel(enemy.stats.damage)
+                self._feel(shot.damage)
+            shot.kill()
 
     def _damage_enemy(self, enemy: Enemy, damage: float) -> None:
         if not enemy.take_hit(damage, self.player):
@@ -345,9 +457,17 @@ class Level:
             self.player.gain_exp(enemy.stats.exp)
             self.audio.play("death")
             enemy.kill()
-            if enemy.stats.unique and self.on_unique_defeated is not None:
-                self.on_unique_defeated(enemy.stats.unique)
+            if enemy.stats.unique:
+                self._dismiss_summons()
+                if self.on_unique_defeated is not None:
+                    self.on_unique_defeated(enemy.stats.unique)
             self._drop_loot(enemy)
+
+    def _dismiss_summons(self) -> None:
+        for sprite in list(self.enemies):
+            if isinstance(sprite, Enemy) and sprite.summoned:
+                self.particles.spawn(sprite.stats.death_effect, sprite.hitbox.center)
+                sprite.kill()
 
     def _drop_loot(self, enemy: Enemy) -> None:
         """Roll the monster's drop table. At most one pickup lands where it died."""

@@ -100,6 +100,8 @@ death_effect = "smoke"
 # `unique` names a flag that is set in the save file when this enemy dies.
 # The two Elders guard the Verdant Reach; the shrine door opens once both are down.
 # `sprite` names the monsters/ folder to load art from when it differs from the name.
+# `pattern` is the combat behaviour (melee is the default for regular monsters):
+# projectile, charge, or phase. `summon` names a non-unique archetype spawned on phase.
 
 [elder_north]
 id = 397
@@ -117,6 +119,7 @@ death_effect = "raccoon"
 unique = "elder_north"
 title = "Elder of the North"
 sprite = "raccoon"
+pattern = "projectile"
 
 [elder_north.drop.health]
 chance = 1.0
@@ -142,6 +145,7 @@ death_effect = "raccoon"
 unique = "elder_south"
 title = "Elder of the South"
 sprite = "raccoon"
+pattern = "charge"
 
 [elder_south.drop.health]
 chance = 1.0
@@ -167,6 +171,8 @@ death_effect = "nova"
 unique = "warden"
 title = "The Warden of the Shrine"
 sprite = "spirit"
+pattern = "phase"
+summon = "spirit"
 
 [warden.drop.health]
 chance = 1.0

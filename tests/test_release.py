@@ -590,13 +590,55 @@ def test_final_archive_smoke_tests_extracted_binary_not_staged_one(tmp_path, mon
 
 
 @pytest.mark.parametrize(
-    "path", ["../outside", "hollow-shrine/../outside", "hollow-shrine/bad\\path", "other/rogue"]
+    "path",
+    [
+        "../outside",
+        "hollow-shrine/../outside",
+        "hollow-shrine/bad\\path",
+        "hollow-shrine/bad\x00path",
+        "hollow-shrine/bad//",
+        "hollow-shrine/readme.TXT",
+        "hollow-shrine/README.txt.",
+        "hollow-shrine/bad?path",
+        "other/rogue",
+    ],
 )
 def test_archive_smoke_rejects_unexpected_paths_before_extraction(tmp_path, monkeypatch, path):
     monkeypatch.setattr(package, "os_name", lambda _system=None: "windows")
-    source = _fake_desktop_zip(tmp_path / "release.zip", extra=(path, b"unexpected"))
+    # ZipInfo also normalizes backslashes and NULs while *writing*.
+    # Insert those names directly into both ZIP headers, with no length change.
+    placeholder = path.replace("\\", "@").replace("\x00", "@")
+    source = _fake_desktop_zip(tmp_path / "release.zip", extra=(placeholder, b"unexpected"))
+    if placeholder != path:
+        archive_bytes = source.read_bytes()
+        assert archive_bytes.count(placeholder.encode()) == 2
+        source.write_bytes(archive_bytes.replace(placeholder.encode(), path.encode()))
+        with zipfile.ZipFile(source) as bundle:
+            entry = bundle.infolist()[-1]
+            assert entry.orig_filename == path
+            # Reproduce ZipInfo normalization even when running on Unix.
+            entry.filename = path.split("\x00", 1)[0].replace("\\", "/")
+            with pytest.raises(package.PackageError, match="Unexpected archive path"):
+                package._validate_local_archive(bundle, "hollow-shrine", "windows")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid archive must not be extracted or executed")
+
+    monkeypatch.setattr(zipfile.ZipFile, "extractall", unexpected)
+    monkeypatch.setattr(package, "smoke", unexpected)
     with pytest.raises(package.PackageError, match="Unexpected archive path"):
         package.smoke_archive(source)
+
+
+def test_windows_archive_rejects_case_alias_of_implied_directory(tmp_path):
+    source = _fake_desktop_zip(tmp_path / "release.zip", extra=("hollow-shrine/Data/one", b"one"))
+    with zipfile.ZipFile(source, "a") as bundle:
+        bundle.writestr("hollow-shrine/data/two", b"two")
+    with zipfile.ZipFile(source) as bundle:
+        # Distinct directory names are fine on a case-sensitive destination.
+        package._validate_local_archive(bundle, "hollow-shrine", "linux")
+        with pytest.raises(package.PackageError, match="Unexpected archive path"):
+            package._validate_local_archive(bundle, "hollow-shrine", "windows")
 
 
 def test_archive_preflight_rejects_escaping_symlink(tmp_path):

@@ -301,18 +301,36 @@ def _validate_local_archive(bundle: zipfile.ZipFile, root: str, system: str) -> 
     """
     seen: set[str] = set()
     symlinks: set[str] = set()
+    windows_names: dict[str, str] = {}
     for item in bundle.infolist():
-        name = item.filename.rstrip("/")
+        # ZipInfo.filename may already have converted backslashes to forward
+        # slashes on Windows, or truncated a NUL on any platform. Validate the
+        # decoded central-directory name before those transformations.
+        raw_name = item.orig_filename
+        name = raw_name.removesuffix("/")
         parts = name.split("/")
         if (
             not name
+            or raw_name != item.filename
+            or "\x00" in raw_name
             or "\\" in name
             or ":" in name
             or any(part in ("", ".", "..") for part in parts)
             or parts[0] not in ({root, "__MACOSX"} if system == "macos" else {root})
             or name in seen
         ):
-            raise PackageError(f"Unexpected archive path: {item.filename!r}")
+            raise PackageError(f"Unexpected archive path: {raw_name!r}")
+        if system == "windows":
+            # extractall normalizes illegal characters and Windows aliases
+            # names case-insensitively. Reject those before extraction, even
+            # when the conflicting directory is only implied by its children.
+            for i, part in enumerate(parts):
+                if part.endswith((".", " ")) or any(c in part for c in '<>|"?*'):
+                    raise PackageError(f"Unexpected archive path: {raw_name!r}")
+                prefix = "/".join(parts[: i + 1])
+                previous = windows_names.setdefault(prefix.casefold(), prefix)
+                if previous != prefix:
+                    raise PackageError(f"Unexpected archive path: {raw_name!r}")
         seen.add(name)
         if stat.S_ISLNK(item.external_attr >> 16):
             if system == "windows" or item.file_size > 4096:

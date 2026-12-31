@@ -15,6 +15,13 @@ the code carried at the end of each development phase.
 
 ## [Unreleased]
 
+### Fixed
+
+- Verify the final extracted desktop archive in an unrelated working directory,
+  require a matching packaged smoke log, and exercise a throwaway corrupt save,
+  settings persistence and Continue without opening an audio device. Keep PRs
+  unsigned and away from notarisation; tagging remains a separate release action.
+
 ## [1.0.0] - 2026-12-22
 
 The first public release: packaged builds for Windows, macOS and Linux.

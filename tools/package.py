@@ -5,6 +5,7 @@ Usage:
                                        player README, licenses and notices
     python tools/package.py smoke      run the staged build's --smoke-test
     python tools/package.py archive    zip the staged build into dist/
+    python tools/package.py smoke-archive  extract and test the final local ZIP (no audio device)
     python tools/package.py all        build, smoke and archive (what CI runs)
     python tools/package.py web        the optional pygbag browser build, zipped
     python tools/package.py notices FILE   write THIRD-PARTY-NOTICES.txt to FILE
@@ -25,6 +26,7 @@ import hashlib
 import json
 import os
 import platform
+import posixpath
 import re
 import shutil
 import stat
@@ -34,7 +36,7 @@ import sysconfig
 import tempfile
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGING = ROOT / "packaging"
@@ -199,25 +201,45 @@ def build() -> Path:
     return root
 
 
-def smoke(app: Path | None = None, frames: int = 240) -> int:
-    """Run the packaged game's self-test and print its log. Returns its exit code."""
-    target = app or executable()
+def smoke(app: Path | None = None, frames: int = 240, *, no_audio: bool = False) -> int:
+    """Run the packaged game's self-test outside the checkout and verify its log."""
+    target = (app or executable()).resolve()
     if not target.is_file():
         raise PackageError(f"No packaged executable at {target}; run 'build' first")
-    with tempfile.TemporaryDirectory(prefix="hollow-shrine-smoke-log-") as logs:
+    with tempfile.TemporaryDirectory(prefix="hollow-shrine-smoke-") as temporary:
+        scratch = Path(temporary)
+        work = scratch / "unrelated-cwd"
+        work.mkdir()
+        logs = scratch / "logs"
         env = dict(os.environ)
-        env["HOLLOW_SHRINE_LOG_DIR"] = logs
-        env.setdefault("SDL_VIDEODRIVER", "dummy")
-        env.setdefault("SDL_AUDIODRIVER", "dummy")
+        for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV"):
+            env.pop(key, None)
+        env["HOLLOW_SHRINE_LOG_DIR"] = str(logs)
+        env["HOLLOW_SHRINE_DATA_DIR"] = str(scratch / "player-data")
+        env["SDL_VIDEODRIVER"] = "dummy"
+        # The invalid driver exercises the supported no-device path without
+        # opening a speaker or loading/playing any actual audio asset.
+        env["SDL_AUDIODRIVER"] = "hollow-shrine-no-device" if no_audio else "dummy"
         print(f"$ {target} --smoke-test {frames}", flush=True)
-        result = subprocess.run([str(target), "--smoke-test", str(frames)], env=env, timeout=300)
-        log = Path(logs) / "hollow-shrine.log"
-        if log.is_file():
-            print(log.read_text(encoding="utf-8", errors="replace"), end="")
+        result = subprocess.run(
+            [str(target), "--smoke-test", str(frames)], env=env, cwd=work, timeout=300
+        )
+        log = logs / "hollow-shrine.log"
+        text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+        if text:
+            print(text, end="")
         else:
             print("(the build wrote no log file)")
-    print(f"Smoke test exit code: {result.returncode}")
-    return result.returncode
+        marker = f"Smoke test passed: The Hollow Shrine {read_version()} (packaged build)"
+        code = result.returncode
+        if code == 0 and marker not in text:
+            print("No matching packaged smoke-test success record")
+            code = 1
+        if code == 0 and no_audio and "No audio device: sound is muted" not in text:
+            print("The no-audio-device smoke path was not exercised")
+            code = 1
+    print(f"Smoke test exit code: {code}")
+    return code
 
 
 # --- archives ---------------------------------------------------------------
@@ -269,6 +291,93 @@ def archive() -> Path:
         zip_tree(root, destination)
     report(destination)
     return destination
+
+
+def _validate_local_archive(bundle: zipfile.ZipFile, root: str, system: str) -> None:
+    """Check the layout of a trusted locally produced archive before extracting.
+
+    This is an internal release-artifact gate, not a sandbox for untrusted ZIPs.
+    Never run an executable obtained from an untrusted archive.
+    """
+    seen: set[str] = set()
+    symlinks: set[str] = set()
+    windows_names: dict[str, str] = {}
+    for item in bundle.infolist():
+        # ZipInfo.filename may already have converted backslashes to forward
+        # slashes on Windows, or truncated a NUL on any platform. Validate the
+        # decoded central-directory name before those transformations.
+        raw_name = item.orig_filename
+        name = raw_name.removesuffix("/")
+        parts = name.split("/")
+        if (
+            not name
+            or raw_name != item.filename
+            or "\x00" in raw_name
+            or "\\" in name
+            or ":" in name
+            or any(part in ("", ".", "..") for part in parts)
+            or parts[0] not in ({root, "__MACOSX"} if system == "macos" else {root})
+            or name in seen
+        ):
+            raise PackageError(f"Unexpected archive path: {raw_name!r}")
+        if system == "windows":
+            # extractall normalizes illegal characters and Windows aliases
+            # names case-insensitively. Reject those before extraction, even
+            # when the conflicting directory is only implied by its children.
+            for i, part in enumerate(parts):
+                if part.endswith((".", " ")) or any(c in part for c in '<>|"?*'):
+                    raise PackageError(f"Unexpected archive path: {raw_name!r}")
+                prefix = "/".join(parts[: i + 1])
+                previous = windows_names.setdefault(prefix.casefold(), prefix)
+                if previous != prefix:
+                    raise PackageError(f"Unexpected archive path: {raw_name!r}")
+        seen.add(name)
+        if stat.S_ISLNK(item.external_attr >> 16):
+            if system == "windows" or item.file_size > 4096:
+                raise PackageError(f"Unexpected archive symlink: {name}")
+            target = bundle.read(item).decode("utf-8")
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
+            if (
+                not target
+                or target.startswith("/")
+                or "\\" in target
+                or ":" in target
+                or PurePosixPath(resolved).parts[:1] != (root,)
+            ):
+                raise PackageError(f"Archive symlink leaves bundle: {name}")
+            symlinks.add(name)
+    for name in seen:
+        if any(parent.as_posix() in symlinks for parent in PurePosixPath(name).parents):
+            raise PackageError(f"Archive writes through a symlink: {name}")
+    required = ("README.txt", "LICENSE.txt", "CREDITS.md", "THIRD-PARTY-NOTICES.txt")
+    if any(f"{root}/{filename}" not in seen for filename in required):
+        raise PackageError("Archive is missing required player-facing files")
+
+
+def smoke_archive(artifact: Path | None = None, frames: int = 240) -> int:
+    """Extract the final trusted desktop ZIP, then test the relocated executable."""
+    system = os_name()
+    staged_root = stage_root()
+    root = staged_root.name
+    binary = executable().relative_to(staged_root)
+    source = (artifact or archive_path(read_version(), platform_tag())).resolve()
+    with tempfile.TemporaryDirectory(prefix="hollow-shrine-extracted-") as destination:
+        unpacked = Path(destination)
+        try:
+            with zipfile.ZipFile(source) as bundle:
+                _validate_local_archive(bundle, root, system)
+                if system == "windows":
+                    bundle.extractall(unpacked)
+        except (OSError, ValueError, zipfile.BadZipFile, UnicodeError) as error:
+            raise PackageError(f"Invalid release archive: {source.name}") from error
+        if system == "macos":
+            subprocess.run(["ditto", "-x", "-k", str(source), str(unpacked)], check=True)
+        elif system == "linux":
+            subprocess.run(["unzip", "-q", str(source), "-d", str(unpacked)], check=True)
+        target = unpacked / root / binary
+        if not target.is_file() or (system != "windows" and not os.access(target, os.X_OK)):
+            raise PackageError(f"Extracted launcher is missing or not executable: {binary}")
+        return smoke(target, frames, no_audio=True)
 
 
 def report(path: Path) -> None:
@@ -415,7 +524,7 @@ WEB_MAIN = '''"""Browser entry point for pygbag (P6-04). Generated by tools/pack
 
 import asyncio
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # pygbag decides which WebAssembly packages to load by reading this file's
 # imports, so pygame must be imported here even though game.web imports it too.
@@ -539,6 +648,11 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("build", help="PyInstaller build, staged for players")
     smoke_parser = commands.add_parser("smoke", help="run the staged build's self-test")
     smoke_parser.add_argument("--app", type=Path, default=None, help="executable to test")
+    smoke_parser.add_argument("--no-audio", action="store_true", help="exercise no-device audio")
+    archive_smoke_parser = commands.add_parser("smoke-archive", help="extract and test final ZIP")
+    archive_smoke_parser.add_argument(
+        "--archive", type=Path, default=None, help="trusted local ZIP"
+    )
     commands.add_parser("archive", help="zip the staged build into dist/")
     commands.add_parser("all", help="build, smoke-test and archive")
     commands.add_parser("web", help="pygbag browser build, zipped")
@@ -554,22 +668,24 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "build":
             build()
         elif args.command == "smoke":
-            return smoke(args.app)
+            return smoke(args.app, no_audio=args.no_audio)
+        elif args.command == "smoke-archive":
+            return smoke_archive(args.archive)
         elif args.command == "archive":
             archive()
         elif args.command == "all":
             build()
-            code = smoke()
+            code = smoke(no_audio=True)
             if code != 0:
                 return code
-            archive()
+            return smoke_archive(archive())
         elif args.command == "web":
             web()
         elif args.command == "sources":
             sources(args.destination)
         else:
             print(write_notices(args.destination))
-    except (PackageError, subprocess.CalledProcessError) as error:
+    except (PackageError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0

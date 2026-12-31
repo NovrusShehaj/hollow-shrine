@@ -9,11 +9,10 @@ A complete, original top-down action-adventure game built with Python and
 [pygame-ce](https://pyga.me/). Explore a forest valley, defeat the two Elders who
 have sealed its shrine, and face what waits inside.
 
-> **Status: 1.0.0 release candidate.** The game plays start to finish, and the release
-> workflow builds and smoke-tests packaged versions for Windows, macOS, Linux and the
-> browser. The first public tag waits on the release gates in
-> [`docs/release.md`](docs/release.md). See [Roadmap](#roadmap) and the full plan in
-> [`.agents/PLAN.md`](.agents/PLAN.md).
+> **Status: v1.0.0 published on GitHub, December 23, 2026.** [Download the release](https://github.com/NovrusShehaj/hollow-shrine/releases/tag/v1.0.0).
+> Automated release builds succeeded for Windows, macOS, Linux and the web. The
+> itch.io upload was skipped without credentials; clean-machine human playthrough,
+> device and optional signing gates are still open in [`docs/release.md`](docs/release.md).
 
 ---
 
@@ -355,13 +354,10 @@ a message naming the file and the key.
 
 1. **The Warden and the Elders reuse existing monster art.** Original boss art is
    still to come.
-2. **Eight sound effects are attributed but not hash-verified.** `tools/verify_sfx.py`
-   checks them against the downloaded pack; running it is a release gate (note 1 in
-   [CREDITS.md](CREDITS.md)).
-3. **Builds are not code-signed yet**, so Windows and macOS show a one-time warning.
+2. **Builds are not code-signed yet**, so Windows and macOS show a one-time warning.
    The release workflow signs them once certificates are added (`docs/release.md` §6).
-4. **macOS builds target Apple silicon only.** There is no Intel build.
-5. **The browser build does not keep saves** between visits, and needs an internet
+3. **macOS builds target Apple silicon only.** There is no Intel build.
+4. **The browser build does not keep saves** between visits, and needs an internet
    connection to load its Python runtime.
 
 ---
@@ -369,9 +365,10 @@ a message naming the file and the key.
 ## Roadmap
 
 The full, phased plan is in [`.agents/PLAN.md`](.agents/PLAN.md). All seven phases are
-implemented; what remains before the first public tag is the human part of the release
-gates in [`docs/release.md`](docs/release.md) (clean-machine playthroughs on Windows and
-macOS, the sound-effect check, and optional signing).
+implemented. v1.0.0 has been published; the remaining human release gates in
+[`docs/release.md`](docs/release.md) include clean-machine playthroughs, controller/audio
+checks and optional signing. The eight sound effects were verified for 1.0.0
+(see note 1 in [CREDITS.md](CREDITS.md)).
 
 - **Phase 0, Foundation** (done): dependencies, asset paths, linting, CI, headless tests.
 - **Phase 1, Architecture** (done): package layout, data-driven config, scene stack,
@@ -390,7 +387,7 @@ macOS, the sound-effect check, and optional signing).
 
 ## Testing and Tools
 
-The suite runs headless in CI across Linux, Windows and macOS (Python 3.12–3.14).
+The suite runs headless in CI across Linux, Windows and macOS (Python 3.11–3.14).
 
 | Command | What it covers |
 |---|---|

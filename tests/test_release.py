@@ -516,3 +516,138 @@ def test_every_file_the_readme_links_to_exists():
     assert any(target.startswith("docs/media/") for target in targets)
     missing = [target for target in targets if not (ROOT / target).exists()]
     assert missing == [], f"README links to missing files: {missing}"
+
+
+def test_packaged_smoke_uses_unrelated_workdir_and_confined_environment(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    executable = tmp_path / "app"
+    executable.write_bytes(b"synthetic launcher")
+    monkeypatch.setenv("PYTHONPATH", "/untrusted/source-tree")
+    monkeypatch.setenv("SDL_VIDEODRIVER", "real-display")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "real-device")
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "real-player-data"))
+
+    def run(command, *, env, cwd, timeout):
+        assert command == [str(executable.resolve()), "--smoke-test", "16"]
+        assert cwd.is_dir() and cwd != ROOT and cwd != executable.parent
+        assert "PYTHONPATH" not in env
+        assert env["SDL_VIDEODRIVER"] == "dummy"
+        assert env["SDL_AUDIODRIVER"] == "hollow-shrine-no-device"
+        assert Path(env[DATA_DIR_ENV]).parent == cwd.parent
+        assert timeout == 300
+        log = Path(env[logs.LOG_DIR_ENV]) / "hollow-shrine.log"
+        log.parent.mkdir()
+        log.write_text(
+            f"No audio device: sound is muted for this session\n"
+            f"Smoke test passed: The Hollow Shrine {game.__version__} (packaged build)\n",
+            encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(package.subprocess, "run", run)
+    assert package.smoke(executable, frames=16, no_audio=True) == 0
+    assert not (tmp_path / "real-player-data").exists()
+    assert subprocess.run is run
+
+
+def test_packaged_smoke_does_not_accept_exit_zero_without_packaged_log(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    executable = tmp_path / "app"
+    executable.write_bytes(b"synthetic launcher")
+    monkeypatch.setattr(package.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
+    assert package.smoke(executable) == 1
+
+
+def _fake_desktop_zip(path, *, extra=None):
+    with zipfile.ZipFile(path, "w") as bundle:
+        for name in ("README.txt", "LICENSE.txt", "CREDITS.md", "THIRD-PARTY-NOTICES.txt"):
+            bundle.writestr(f"hollow-shrine/{name}", b"synthetic notice")
+        bundle.writestr("hollow-shrine/hollow-shrine.exe", b"synthetic launcher")
+        if extra:
+            bundle.writestr(*extra)
+    return path
+
+
+def test_final_archive_smoke_tests_extracted_binary_not_staged_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(package, "os_name", lambda _system=None: "windows")
+    source = _fake_desktop_zip(tmp_path / "release.zip")
+    extracted = []
+
+    def smoke(target, frames, *, no_audio):
+        assert no_audio and frames == 32
+        assert target.read_bytes() == b"synthetic launcher"
+        assert (target.parent / "README.txt").is_file()
+        assert target.parent.parent != tmp_path
+        extracted.append(target)
+        return 0
+
+    monkeypatch.setattr(package, "smoke", smoke)
+    assert package.smoke_archive(source, frames=32) == 0
+    assert len(extracted) == 1 and not extracted[0].exists()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../outside",
+        "hollow-shrine/../outside",
+        "hollow-shrine/bad\\path",
+        "hollow-shrine/bad\x00path",
+        "hollow-shrine/bad//",
+        "hollow-shrine/readme.TXT",
+        "hollow-shrine/README.txt.",
+        "hollow-shrine/bad?path",
+        "other/rogue",
+    ],
+)
+def test_archive_smoke_rejects_unexpected_paths_before_extraction(tmp_path, monkeypatch, path):
+    monkeypatch.setattr(package, "os_name", lambda _system=None: "windows")
+    # ZipInfo also normalizes backslashes and NULs while *writing*.
+    # Insert those names directly into both ZIP headers, with no length change.
+    placeholder = path.replace("\\", "@").replace("\x00", "@")
+    source = _fake_desktop_zip(tmp_path / "release.zip", extra=(placeholder, b"unexpected"))
+    if placeholder != path:
+        archive_bytes = source.read_bytes()
+        assert archive_bytes.count(placeholder.encode()) == 2
+        source.write_bytes(archive_bytes.replace(placeholder.encode(), path.encode()))
+        with zipfile.ZipFile(source) as bundle:
+            entry = bundle.infolist()[-1]
+            assert entry.orig_filename == path
+            # Reproduce ZipInfo normalization even when running on Unix.
+            entry.filename = path.split("\x00", 1)[0].replace("\\", "/")
+            with pytest.raises(package.PackageError, match="Unexpected archive path"):
+                package._validate_local_archive(bundle, "hollow-shrine", "windows")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid archive must not be extracted or executed")
+
+    monkeypatch.setattr(zipfile.ZipFile, "extractall", unexpected)
+    monkeypatch.setattr(package, "smoke", unexpected)
+    with pytest.raises(package.PackageError, match="Unexpected archive path"):
+        package.smoke_archive(source)
+
+
+def test_windows_archive_rejects_case_alias_of_implied_directory(tmp_path):
+    source = _fake_desktop_zip(tmp_path / "release.zip", extra=("hollow-shrine/Data/one", b"one"))
+    with zipfile.ZipFile(source, "a") as bundle:
+        bundle.writestr("hollow-shrine/data/two", b"two")
+    with zipfile.ZipFile(source) as bundle:
+        # Distinct directory names are fine on a case-sensitive destination.
+        package._validate_local_archive(bundle, "hollow-shrine", "linux")
+        with pytest.raises(package.PackageError, match="Unexpected archive path"):
+            package._validate_local_archive(bundle, "hollow-shrine", "windows")
+
+
+def test_archive_preflight_rejects_escaping_symlink(tmp_path):
+    link = zipfile.ZipInfo("hollow-shrine/evil")
+    link.create_system = 3
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    source = _fake_desktop_zip(tmp_path / "release.zip", extra=(link, "../../outside"))
+    with (
+        zipfile.ZipFile(source) as bundle,
+        pytest.raises(package.PackageError, match="leaves bundle"),
+    ):
+        package._validate_local_archive(bundle, "hollow-shrine", "linux")

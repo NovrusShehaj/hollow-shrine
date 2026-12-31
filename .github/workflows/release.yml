@@ -77,7 +77,7 @@ jobs:
     steps:
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
-        run: apt-get update -qq && apt-get install -y -qq binutils git
+        run: apt-get update -qq && apt-get install -y -qq binutils git unzip
 
       - uses: actions/checkout@v7
 
@@ -98,7 +98,7 @@ jobs:
         run: python tools/release.py check "$GITHUB_REF_NAME"
 
       - name: Import the macOS signing certificate
-        if: runner.os == 'macOS' && env.HAS_MACOS_CERT == 'true'
+        if: github.event_name != 'pull_request' && runner.os == 'macOS' && env.HAS_MACOS_CERT == 'true'
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -121,7 +121,7 @@ jobs:
         run: python tools/package.py build
 
       - name: Sign the Windows executable
-        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
+        if: github.event_name != 'pull_request' && runner.os == 'Windows' && env.HAS_WINDOWS_CERT == 'true'
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -137,14 +137,14 @@ jobs:
 
       - name: Smoke-test the packaged build
         shell: bash
-        run: python tools/package.py smoke
+        run: python tools/package.py smoke --no-audio
 
       - name: Archive
         shell: bash
         run: python tools/package.py archive
 
       - name: Notarise and staple (macOS)
-        if: runner.os == 'macOS' && env.HAS_NOTARY == 'true'
+        if: github.event_name != 'pull_request' && runner.os == 'macOS' && env.HAS_NOTARY == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -154,6 +154,10 @@ jobs:
             --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple "build/stage/The Hollow Shrine/The Hollow Shrine.app"
           python tools/package.py archive
+
+      - name: Smoke-test the final extracted archive
+        shell: bash
+        run: python tools/package.py smoke-archive
 
       - uses: actions/upload-artifact@v7
         with:

@@ -31,19 +31,24 @@ python tools/release.py notes 1.0.0      # the text that becomes the GitHub Rele
 
 ## 2. Release gates
 
-Do not tag until every box is ticked. These come from the plan's §2 and §6.
+For future releases, do not promote a build until applicable gates are checked. The
+first public GitHub release, [v1.0.0](https://github.com/NovrusShehaj/hollow-shrine/releases/tag/v1.0.0),
+was published on 2026-12-23 at 04:52 UTC with all four zips, checksums, the LGPL source
+offer and pygame-ce source archive. The human clean-machine rows below are still
+unverified; publication does not imply they passed. These gates come from §2 and §6.
 
 **Code and CI**
 
-- [x] The release branch is merged into `main` and CI is green on all nine OS × Python
+- [x] The release branch is merged into `main` and CI is green on all twelve OS × Python
       jobs, the coverage gate and the frame-time check. Done 2026-12-23: the merge
       commit `49574c8` passed all 14 jobs (12 OS × Python plus the coverage gate and
       the frame-time check), run 51244730467.
-- [x] The `Release` workflow's build jobs passed on the pull request (it runs whenever
-      packaging changes), so all three desktop builds and the web build are known to
-      build and pass `--smoke-test`. Done 2026-12-23: run 51250381173 on tag v1.0.0
-      passed all six jobs (three desktop builds, the web build, the release publish
-      and the itch.io push), each smoke-tested before publishing.
+- [x] The `Release` workflow's build jobs passed for the tagged release. Packaging
+      pull requests run independent checks. Done 2026-12-23: run 51250381173 on tag v1.0.0
+      passed all six jobs (three desktop builds, web build, GitHub Release and
+      optional itch.io job). The desktop staged builds passed their then-current smoke
+      tests; the itch.io upload steps explicitly skipped without credentials. No itch.io
+      release is established by the successful job.
 
 **Legal (`P6-05`)**
 
@@ -85,7 +90,13 @@ never had Python or the game installed:
 | Frame time ≤ 8 ms in the busiest area (`--debug`, F3) | [ ] | [ ] | [ ] |
 
 Automated coverage today: every pull request that touches packaging builds all three
-platforms in CI and runs the packaged `--smoke-test` on each. The Linux build has also
+platforms in CI and runs the packaged `--smoke-test` on each. The final-archive
+smoke gate also extracts the resulting trusted ZIP into a fresh location (after any
+signing/notarisation), runs it from an unrelated working directory with temporary
+player/log directories, and checks for a matching packaged success log. It exercises
+a no-audio-device case, synthetic corrupt-save recovery, settings persistence, and
+Continue after recreating the App. This is automated evidence, not a hardware or
+full human playthrough sign-off. The Linux build has also
 been run in fresh Ubuntu 24.04 and Debian 12 containers with no Python installed and no
 network:
 
@@ -94,7 +105,9 @@ podman run --rm --network=none -v "$PWD/hollow-shrine:/game:ro,Z" ubuntu:24.04 \
   sh -c 'cd /game && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./hollow-shrine --smoke-test'
 ```
 
-The Windows and macOS rows still need a human on a clean machine before 1.0.
+The clean-machine rows still need human verification. The previous Linux container
+smoke is narrower than a full human playthrough. Record exact platform, artifact
+checksum, results and any remaining gates before the next release.
 
 ---
 
@@ -102,21 +115,24 @@ The Windows and macOS rows still need a human on a clean machine before 1.0.
 
 ```bash
 git switch main && git pull
-# 1. Date the changelog section ("Unreleased" → today) and commit it.
-$EDITOR CHANGELOG.md
-git commit -am "Release 1.0.0"
-python tools/release.py check v1.0.0
+# 1. Update game.__version__ to the approved next version, date the changelog
+# section ("Unreleased" → today), and commit both. Never reuse an existing tag.
+$EDITOR src/game/__init__.py CHANGELOG.md
+VERSION=$(python tools/release.py version)
+TAG="v$VERSION"
+git commit -am "Release $VERSION"
+python tools/release.py check "$TAG"
 git push
-# 2. Tag the exact commit CI tested, and push the tag.
-git tag -a v1.0.0 -m "The Hollow Shrine 1.0.0"
-git push origin v1.0.0
+# 2. After CI and the release gates pass, tag the exact tested commit.
+git tag -a "$TAG" -m "The Hollow Shrine $VERSION"
+git push origin "$TAG"
 ```
 
 The tag starts `.github/workflows/release.yml`:
 
 1. **desktop**: builds Linux (inside Debian 12, so the binary runs on glibc 2.36 and
    newer), Windows and macOS (Apple silicon). Each job checks the tag, signs if signing
-   secrets exist, runs the packaged `--smoke-test`, and uploads
+   secrets exist (not on PRs), runs staged and final-extracted packaged smoke tests, and uploads
    `hollow-shrine-<version>-<platform>.zip`.
 2. **web**: the pygbag build, `hollow-shrine-<version>-web.zip`. It is optional: if it
    fails, the desktop release still goes out.
@@ -133,12 +149,15 @@ it is not there.
 
 ```bash
 pip install -e ".[release]"
-python tools/package.py all        # build + smoke test + dist/hollow-shrine-<v>-<platform>.zip
+python tools/package.py all        # build + staged smoke + final ZIP + extracted smoke
+python tools/package.py smoke-archive  # repeat on the trusted ZIP built for this version/platform
 pip install -e ".[web]"            # plus ffmpeg on the PATH
 python tools/package.py web        # dist/hollow-shrine-<v>-web.zip
 ```
 
-On Linux PyInstaller needs `objdump` (package `binutils`).
+On Linux PyInstaller needs `objdump` (package `binutils`), and archive smoke needs
+`unzip`. Only test ZIPs built locally or from a trusted verified CI artifact: the
+check launches their executable, and is not a sandbox for unknown downloads.
 
 ---
 
@@ -191,9 +210,9 @@ PyInstaller builds and smoke-tests cleanly on all three platforms.
 
 Unsigned builds work. Players see a one-time warning, and the player README explains
 it: SmartScreen's "More info → Run anyway" on Windows, "Open Anyway" in Privacy &
-Security on macOS. Signing removes those warnings. The release workflow signs
-automatically once these repository secrets exist, and skips each step cleanly without
-them.
+Security on macOS. Signing removes those warnings. The release workflow signs on tag
+or manual runs once these repository secrets exist; signing and notarisation are
+skipped on pull requests and without credentials.
 
 | Secret | Used for |
 |---|---|
